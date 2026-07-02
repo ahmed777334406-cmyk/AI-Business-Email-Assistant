@@ -1,9 +1,22 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -41,6 +54,7 @@ class User(Base, UUIDMixin, TimestampMixin):
     company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=False)
 
     company: Mapped[Company] = relationship(back_populates="users")
+    gmail_accounts: Mapped[List["GmailAccount"]] = relationship(back_populates="user")
 
 
 class GmailAccount(Base, UUIDMixin, TimestampMixin):
@@ -50,10 +64,12 @@ class GmailAccount(Base, UUIDMixin, TimestampMixin):
     oauth_access_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     oauth_refresh_token: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     sync_status: Mapped[str] = mapped_column(String(50), default="inactive", nullable=False)
-    last_sync_at: Mapped[Optional[DateTime(timezone=True)]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=False)
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     company: Mapped[Company] = relationship(back_populates="gmail_account")
+    user: Mapped[Optional[User]] = relationship(back_populates="gmail_accounts")
 
 
 class Customer(Base, UUIDMixin, TimestampMixin):
@@ -73,16 +89,35 @@ class Customer(Base, UUIDMixin, TimestampMixin):
 
 class Email(Base, UUIDMixin, TimestampMixin):
     __tablename__ = "emails"
+    __table_args__ = (
+        UniqueConstraint(
+            "company_id",
+            "gmail_message_id",
+            name="uq_emails_company_gmail_message_id",
+        ),
+        # Purpose-built for the GET /emails list query:
+        # WHERE company_id = ? ORDER BY sent_at DESC NULLS LAST.
+        Index(
+            "ix_emails_company_sent_at",
+            "company_id",
+            text("sent_at DESC NULLS LAST"),
+        ),
+    )
 
     subject: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     body: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    snippet: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     sender: Mapped[str] = mapped_column(String(255), nullable=False)
     receiver: Mapped[str] = mapped_column(String(255), nullable=False)
+    direction: Mapped[str] = mapped_column(String(20), default="inbound", index=True, nullable=False)
     language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
     category: Mapped[str] = mapped_column(String(100), default="unknown", nullable=False)
-    status: Mapped[str] = mapped_column(String(50), default="received", nullable=False)
+    status: Mapped[str] = mapped_column(String(50), default="new", nullable=False)
     confidence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     ai_reply: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    thread_id: Mapped[Optional[str]] = mapped_column(String(255), index=True, nullable=True)
+    gmail_message_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id"), nullable=False)
     customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id"), nullable=True)
 
@@ -97,7 +132,7 @@ class Attachment(Base, UUIDMixin, TimestampMixin):
 
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     file_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    file_size: Mapped[Optional[int]] = mapped_column(String(50), nullable=True)
+    file_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     storage_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     email_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("emails.id"), nullable=False)
 
@@ -122,8 +157,8 @@ class AIConversation(Base, UUIDMixin, TimestampMixin):
     prompt: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     response: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ai_model: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    tokens_used: Mapped[Optional[int]] = mapped_column(String(50), nullable=True)
-    processing_time_ms: Mapped[Optional[int]] = mapped_column(String(50), nullable=True)
+    tokens_used: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    processing_time_ms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     confidence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     email_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("emails.id"), nullable=False)
 
