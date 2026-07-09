@@ -1,10 +1,11 @@
 
 backend/.env
+backend/.env.local
+frontend/.env
+frontend/.env.local
+frontend/node_modules/
+frontend/.next/
 *.pyc
 __pycache__/
 .venv/
 venv/
-
-__pycache__/
-*.pyc
-backend/.env

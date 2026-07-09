@@ -1,3 +1,5 @@
+import os
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +27,14 @@ class Settings(BaseSettings):
     def model_post_init(self, __context):
         if not self.gmail_redirect_uri:
             self.gmail_redirect_uri = f"{self.base_url.rstrip('/')}/gmail/callback"
+
+        if self.DATABASE_URL.startswith("postgresql://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+        elif self.DATABASE_URL.startswith("postgres://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+
+        if self.DATABASE_URL.startswith("postgresql+psycopg://") and "+psycopg" in self.DATABASE_URL:
+            os.environ["DATABASE_URL"] = self.DATABASE_URL
 
 
 settings = Settings()
